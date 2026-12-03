@@ -2,7 +2,6 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import StepIndicator from "./components/StepIndicator";
 import Step1BasicInfo from "./components/Step1BasicInfo";
 import Step2Location from "./components/Step2Location";
@@ -21,10 +20,11 @@ export default function RegisterInstitute() {
     password: "",
     confirmPassword: "",
     primaryCategory: "",
+    primaryCategoryOther: "", // NEW: free-text category when primaryCategory === "OTHER"
     secondaryCategories: [],
     teachingMode: "",
-    collegeType: "", // NEW: "UNIVERSITY" | "COLLEGE" | "INSTITUTE" — College only
-    ownership: "",   // NEW: "GOVERNMENT" | "PRIVATE" | "PUBLIC" — College only
+    collegeType: "", // NEW — College only (University, Deemed, Autonomous, Affiliated, Constituent, Institute, Other)
+    ownership: "",   // NEW — College only (Government, Private, Public, Other)
     state: "",
     district: "",
     city: "",
@@ -68,6 +68,7 @@ export default function RegisterInstitute() {
     setFormData(prev => ({
       ...prev,
       secondaryCategories: [],
+      primaryCategoryOther: "",
       teachingMode: isStudyAbroad ? "" : prev.teachingMode,
     }));
   }, [formData.primaryCategory]);
@@ -78,6 +79,7 @@ export default function RegisterInstitute() {
     setFormData(prev => ({
       ...prev,
       primaryCategory: "",
+      primaryCategoryOther: "",
       secondaryCategories: [],
       teachingMode: "",
       collegeType: "",
@@ -105,6 +107,15 @@ export default function RegisterInstitute() {
         ? prev.secondaryCategories.filter(c => c !== value)
         : [...prev.secondaryCategories, value],
     }));
+  };
+
+  // ✅ Back button — closes this page and returns to the previous one
+  const handleClose = () => {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/");
+    }
   };
 
   // ✅ Step navigation — error passed up from step components
@@ -199,6 +210,9 @@ export default function RegisterInstitute() {
           phone: formData.phone,
           password: formData.password,
           primaryCategory: formData.primaryCategory,
+          primaryCategoryOther: formData.primaryCategory === "OTHER"
+            ? formData.primaryCategoryOther.trim()
+            : undefined, // NEW
           secondaryCategories: formData.secondaryCategories,
           teachingMode: formData.teachingMode || "ONLINE",
           collegeType: formData.collegeType || undefined, // NEW
@@ -251,6 +265,9 @@ export default function RegisterInstitute() {
           phone: formData.phone || "",
           password: "existing-user",
           primaryCategory: formData.primaryCategory,
+          primaryCategoryOther: formData.primaryCategory === "OTHER"
+            ? formData.primaryCategoryOther.trim()
+            : undefined, // NEW
           secondaryCategories: formData.secondaryCategories,
           teachingMode: formData.teachingMode || "ONLINE",
           collegeType: formData.collegeType || undefined, // NEW
@@ -286,20 +303,24 @@ export default function RegisterInstitute() {
     }
   };
 
-  const isCollege = formData.institutionType === "COLLEGE";
-
   return (
     <main className="min-h-screen bg-gray-50 px-4 py-12 pb-24 md:pb-12">
       <div className="max-w-2xl mx-auto">
+        {/* Back button — closes this page */}
+        <button type="button" onClick={handleClose}
+          className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">
+          <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          Back
+        </button>
+
         <div className="text-center mb-6">
-          <h1 className="text-2xl font-bold text-gray-900">
-            {isExistingUser
-              ? (isCollege ? "Add New College" : "Add New Institute")
-              : (isCollege ? "Register Your College" : "Register Your Institute")}
-          </h1>
+          <h1 className="text-2xl font-bold text-gray-900">List Your Institution</h1>
           <p className="text-gray-500 mt-1 text-sm">
             {isExistingUser
-              ? "Add another institute to your account"
+              ? "Add another institution to your account"
               : "Join Inscovia and reach more students"}
           </p>
         </div>
@@ -308,13 +329,6 @@ export default function RegisterInstitute() {
         <StepIndicator currentStep={step} isExistingUser={isExistingUser} />
 
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 sm:p-8">
-
-          {/* Existing user notice */}
-          {isExistingUser && step <= 2 && (
-            <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-700 text-sm">
-              Adding a new institute to your existing account. No password needed.
-            </div>
-          )}
 
           {/* Error */}
           {error && (
@@ -365,17 +379,6 @@ export default function RegisterInstitute() {
             />
           )}
         </div>
-
-        <div className="my-6 flex items-center gap-4">
-          <div className="flex-1 border-t border-gray-200" />
-          <span className="text-sm text-gray-400">or</span>
-          <div className="flex-1 border-t border-gray-200" />
-        </div>
-
-        <p className="text-center text-sm text-gray-600">
-          Already have an account?{" "}
-          <Link href="/login" className="text-blue-600 hover:text-blue-700 font-medium">Login here</Link>
-        </p>
       </div>
     </main>
   );
