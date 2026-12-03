@@ -54,6 +54,7 @@ const CENTER_LIST_SELECT = {
   description: true,
   latitude: true,
   longitude: true,
+  updatedAt: true,
 };
 
 export const getCenters = async (req, res) => {
