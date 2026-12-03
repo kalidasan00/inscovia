@@ -1,4 +1,5 @@
-// app/centers/[slug]/page.js - FIXED: XSS sanitization in JSON-LD
+// app/centers/[slug]/page.js - FIXED: XSS sanitization in JSON-LD + real 404 (no soft 404 on API errors)
+import { notFound } from 'next/navigation';
 import CenterDetailClient from './center-detail-client';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api";
@@ -19,25 +20,32 @@ function sanitizeCenter(center) {
 }
 
 async function getCenter(slug) {
+  let res;
   try {
-    const res = await fetch(`${API_URL}/centers/${slug}`, {
+    res = await fetch(`${API_URL}/centers/${slug}`, {
       next: { revalidate: 60 },
     });
-    if (!res.ok) return null;
-    return await res.json();
   } catch (error) {
-    console.error("Error fetching center:", error);
-    return null;
+    // Backend unreachable → temporary error, NOT "not found"
+    throw new Error(`Center API unreachable: ${error.message}`);
   }
+
+  if (res.status === 404) return null; // center genuinely does not exist
+  if (!res.ok) throw new Error(`Center API error: ${res.status}`); // 5xx etc. → temporary
+
+  const data = await res.json();
+  if (!data || !data.id) return null; // backend returned empty data
+  return data;
 }
 
 export async function generateMetadata({ params }) {
-  const center = await getCenter(params.slug);
+  const { slug } = await params;
+  const center = await getCenter(slug);
 
   if (!center) {
     return {
       title: 'Center Not Found | Inscovia',
-      description: 'The training center you are looking for could not be found.',
+      robots: { index: false, follow: false },
     };
   }
 
@@ -68,7 +76,7 @@ export async function generateMetadata({ params }) {
       images: [center.image || center.logo || '/og-image.png'],
     },
     alternates: {
-      canonical: `https://www.inscovia.com/centers/${params.slug}`,
+      canonical: `https://www.inscovia.com/centers/${slug}`,
     },
     robots: {
       index: true,
@@ -160,7 +168,9 @@ function buildSchemas(center) {
 }
 
 export default async function CenterDetailPage({ params }) {
-  const center = await getCenter(params.slug);
+  const { slug } = await params;
+  const center = await getCenter(slug);
+  if (!center) notFound(); // real 404 status for Google
   const schemas = center ? buildSchemas(center) : null;
 
   return (
