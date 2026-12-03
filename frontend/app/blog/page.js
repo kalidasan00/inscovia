@@ -2,7 +2,7 @@
 import BlogClient from './blog-client';
 
 export const metadata = {
-  title: 'Blog - Training & Education Guides | Inscovia',
+  title: 'Blog - Training & Education Guides',
   description: 'Expert guides, reviews, and tips for choosing the best training centers and coaching institutes. Stay updated with the latest in education.',
   alternates: {
     canonical: 'https://www.inscovia.com/blog',

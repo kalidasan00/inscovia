@@ -44,17 +44,17 @@ export async function generateMetadata({ params }) {
 
   if (!center) {
     return {
-      title: 'Center Not Found | Inscovia',
+      title: 'Institute Not Found',
       robots: { index: false, follow: false },
     };
   }
 
   const category = center.primaryCategory?.replace(/_/g, ' ').toLowerCase() || 'training';
-  const shortDesc = center.description?.substring(0, 150) || `${center.name} in ${center.city}`;
+  const shortDesc = center.description?.substring(0, 110).trim() || `${center.name} in ${center.city?.trim()}`;
 
   return {
-    title: `${center.name} - ${center.city} | Reviews, Courses & Admission`,
-    description: `${center.name} in ${center.city}, ${center.state}. ${shortDesc}... Read reviews, compare courses, and get admission details.`,
+    title: `${center.name} - ${center.city?.trim()} | Courses & Fees`,
+    description: (() => { const d = `${center.name} in ${center.city?.trim()}, ${center.state}. ${shortDesc}`; return d.length > 155 ? d.slice(0, 152).replace(/\s+\S*$/, "") + "…" : d; })(),
     openGraph: {
       title: `${center.name} - ${center.city}`,
       description: shortDesc,

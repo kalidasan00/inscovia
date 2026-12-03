@@ -4,7 +4,7 @@ import PreviousYearPapersClient from "./previous-year-papers-client";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api";
 
 export const metadata = {
-  title: "Previous Year Question Papers - Free PDF Download | Inscovia",
+  title: "Previous Year Question Papers - Free PDF Download",
   description:
     "Download free previous year question papers for JEE, NEET, UPSC, CAT, GATE and all top Indian competitive exams. Free PDF downloads with solutions.",
   alternates: {

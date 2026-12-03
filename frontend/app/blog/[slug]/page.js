@@ -21,13 +21,13 @@ export async function generateMetadata({ params }) {
 
   if (!blog) {
     return {
-      title: 'Blog Post Not Found | Inscovia',
+      title: 'Blog Post Not Found',
       description: 'The blog post you are looking for could not be found.',
     };
   }
 
   return {
-    title: blog.metaTitle || `${blog.title} | Inscovia Blog`,
+    title: blog.metaTitle || `${blog.title}`,
     description: blog.metaDescription || blog.excerpt || blog.title,
     authors: [{ name: blog.authorName }],
     alternates: {

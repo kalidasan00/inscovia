@@ -112,7 +112,7 @@ export default function CentersClient({ initialCenters = [] }) {
 
   if (city && !distanceKm) {
     filtered = filtered.filter((c) =>
-      c.city?.toLowerCase() === city.toLowerCase()
+      c.city?.trim().toLowerCase() === city.trim().toLowerCase()
     );
   }
 
@@ -376,7 +376,7 @@ export default function CentersClient({ initialCenters = [] }) {
             distanceKm: distanceKm || null,
           }}
           onFilterChange={handleMobileFilterChange}
-          categories={["TECHNOLOGY", "MANAGEMENT", "SKILL_DEVELOPMENT", "EXAM_COACHING", "COMPETITIVE_EXAMS", "LANGUAGE_TRAINING", "PROFESSIONAL_COURSES", "DESIGN_CREATIVE", "DIGITAL_MARKETING"]}
+          categories={["IT_TECHNOLOGY", "MANAGEMENT", "SKILL_DEVELOPMENT", "EXAM_COACHING", "DESIGN_CREATIVE", "LANGUAGES"]}
           teachingModes={["ONLINE", "OFFLINE", "HYBRID"]}
           states={uniqueStates}
         />

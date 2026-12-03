@@ -6,7 +6,7 @@ export const metadata = {
   title:
     "Inscovia - Find Best Training Centers & Coaching Institutes in India",
   description:
-    "Discover and compare top-rated training centers across India. Browse Technology, Management, Skill Development, and Exam Preparation courses. Read reviews, compare institutes, and enroll today.",
+    "Find and compare top-rated training centers and coaching institutes across India. IT, management, skills and exam coaching. Check fees and enquire free.",
 
   // ✅ Page-level canonical — only set here, not in layout
   alternates: {
