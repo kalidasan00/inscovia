@@ -14,6 +14,11 @@ export const metadata = {
     url: "https://www.inscovia.com/practice",
     type: "website",
   },
+  twitter: {
+    card: "summary_large_image",
+    title: "Free Aptitude Practice Test – Quant, Logical & Verbal",
+    description: "Timed aptitude quizzes with instant answers and explanations.",
+  },
 };
 
 export default function PracticePage() {
