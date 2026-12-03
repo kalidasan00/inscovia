@@ -10,7 +10,7 @@ export async function generateMetadata({ searchParams }) {
   let title = 'Browse Training Centers & Coaching Institutes';
   let description = 'Explore verified training centers across India. Filter by category, location, and rating to find the perfect institute for your goals.';
 
-  if (category === 'TECHNOLOGY') {
+  if (category === 'IT_TECHNOLOGY' || category === 'TECHNOLOGY') {
     title = 'Technology Training Centers & IT Courses in India';
     description = 'Find the best technology training centers for programming, web development, data science, AI/ML, cybersecurity, and software development courses across India.';
   } else if (category === 'MANAGEMENT') {
@@ -22,6 +22,18 @@ export async function generateMetadata({ searchParams }) {
   } else if (category === 'EXAM_COACHING') {
     title = 'Exam Preparation & Competitive Coaching Institutes';
     description = 'Best coaching centers for IIT-JEE, NEET, UPSC, SSC, banking, and other competitive exam preparation with expert faculty.';
+  } else if (category === 'DESIGN_CREATIVE') {
+    title = 'Design & Creative Courses – UI/UX & Graphic Design Institutes';
+    description = 'Find institutes for UI/UX design, graphic design, animation and other creative courses across India.';
+  } else if (category === 'LANGUAGES') {
+    title = 'Language Training Institutes – Spoken English & More';
+    description = 'Find language training centers for spoken English, IELTS and foreign languages across India.';
+  } else if (category === 'SCHOOL_TUITION') {
+    title = 'School Tuition Centers – CBSE, ICSE & State Board';
+    description = 'Find tuition centers for school students across CBSE, ICSE and state boards. Compare subjects, classes and fees.';
+  } else if (category === 'STUDY_ABROAD') {
+    title = 'Study Abroad Consultants in India';
+    description = 'Compare study abroad consultants for admissions, visas and scholarships in the UK, USA, Canada, Australia and more.';
   }
 
   if (city) {

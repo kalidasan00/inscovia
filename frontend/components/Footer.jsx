@@ -46,7 +46,7 @@ export default function Footer() {
           <div>
             <h3 className="text-white font-semibold mb-4 text-sm uppercase tracking-wider">Categories</h3>
             <ul className="space-y-2.5">
-              <li><Link href="/centers?category=TECHNOLOGY" className="text-sm text-gray-400 hover:text-white transition-colors">Technology</Link></li>
+              <li><Link href="/centers?category=IT_TECHNOLOGY" className="text-sm text-gray-400 hover:text-white transition-colors">Technology</Link></li>
               <li><Link href="/centers?category=MANAGEMENT" className="text-sm text-gray-400 hover:text-white transition-colors">Management</Link></li>
               <li><Link href="/centers?category=SKILL_DEVELOPMENT" className="text-sm text-gray-400 hover:text-white transition-colors">Skill Development</Link></li>
               <li><Link href="/centers?category=EXAM_COACHING" className="text-sm text-gray-400 hover:text-white transition-colors">Exam Coaching</Link></li>
