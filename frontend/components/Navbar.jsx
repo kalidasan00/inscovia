@@ -1,7 +1,7 @@
 // components/Navbar.jsx
 "use client";
 import {
-  useState, useEffect, useRef, useCallback, useMemo, memo,
+  useState, useEffect, useRef, useCallback, useMemo, memo, Suspense,
 } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -418,6 +418,16 @@ const DESKTOP_NAV = [
   { href: "/typing-test", label: "Typing Test", Icon: Keyboard },
 ];
 
+// Reads the URL's ?category= in its own tiny component, wrapped in <Suspense>
+// where it is used. Calling useSearchParams() directly in Navbar made Next.js
+// render EVERY static page in the browser only (bad for SEO).
+function CategoryParamWatcher({ onChange }) {
+  const searchParams = useSearchParams();
+  const category = searchParams?.get("category") || null;
+  useEffect(() => { onChange(category); }, [category, onChange]);
+  return null;
+}
+
 export default function Navbar() {
   const [menuOpen, setMenuOpen]                = useState(false);
   const [showMobileSearch, setMobileSearch]    = useState(false);
@@ -429,8 +439,8 @@ export default function Navbar() {
 
   const centersFetched = useRef(false);
   const pathname       = usePathname();
-  const searchParams   = useSearchParams();
   const router         = useRouter();
+  const [categoryParam, setCategoryParam]      = useState(null);
 
   const isLoggedIn    = isInstituteLoggedIn || isUserLoggedIn;
   const dashboardHref = isInstituteLoggedIn ? "/institute/dashboard" : "/user/dashboard";
@@ -438,8 +448,8 @@ export default function Navbar() {
 
   // Still used by the mobile menu
   const isStudyAbroadActive = useMemo(() =>
-    pathname?.startsWith("/centers") && searchParams?.get("category") === "STUDY_ABROAD",
-    [pathname, searchParams]
+    pathname?.startsWith("/centers") && categoryParam === "STUDY_ABROAD",
+    [pathname, categoryParam]
   );
 
   useEffect(() => {
@@ -530,6 +540,9 @@ export default function Navbar() {
 
   return (
     <nav className="bg-white border-b border-gray-100 sticky top-0 z-50 shadow-sm" aria-label="Main navigation">
+      <Suspense fallback={null}>
+        <CategoryParamWatcher onChange={setCategoryParam} />
+      </Suspense>
 
       {/* DESKTOP */}
       <div className="hidden lg:block">
