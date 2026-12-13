@@ -1,292 +1,319 @@
-// backend/src/routes/blog.routes.js
-const express = require('express');
+import express from "express";
+import prisma from "../lib/prisma.js";
+import { adminOnly } from "../middleware/admin.middleware.js";
+
 const router = express.Router();
-const Blog = require('../models/Blog');
-const { authenticateInstitute } = require('../middleware/auth');
 
-// GET /api/blog - Get all published blogs (public)
-router.get('/', async (req, res) => {
+const CATEGORIES = [
+  "EXAM_COACHING", "TECHNOLOGY", "SKILL_DEVELOPMENT", "MANAGEMENT",
+  "CAREER_GUIDANCE", "STUDY_TIPS", "INSTITUTE_REVIEWS", "NEWS", "GENERAL",
+];
+const STATUSES = ["DRAFT", "PUBLISHED", "ARCHIVED"];
+
+// Frontend still reads blog._id, so mirror id into _id
+const toClient = (b) => ({ ...b, _id: b.id });
+
+const slugify = (text = "") =>
+  text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+const readingTimeOf = (content = "") =>
+  Math.max(1, Math.ceil(content.split(/\s+/).filter(Boolean).length / 200));
+
+const normalizeTags = (tags) => {
+  const list = Array.isArray(tags) ? tags : String(tags || "").split(",");
+  return list.map((t) => String(t).trim()).filter(Boolean);
+};
+
+// adminOnly can't match /api/blog in its permission map, so check here
+const needs = (...perms) => (req, res, next) => {
+  if (req.adminRole === "SUPER_ADMIN") return next();
+  if (perms.some((p) => req.permissions?.includes(p))) return next();
+  return res.status(403).json({ error: "Access denied", required: perms[0] });
+};
+
+const LIST_SELECT = {
+  id: true, title: true, slug: true, excerpt: true, featuredImage: true,
+  category: true, tags: true, publishedAt: true, views: true,
+  readingTime: true, authorName: true,
+};
+
+// ─── Public ──────────────────────────────────────────────────────────────────
+
+// GET /api/blog
+router.get("/", async (req, res) => {
   try {
-    const {
-      category,
-      tag,
-      search,
-      page = 1,
-      limit = 10,
-      featured,
-      sort = '-publishedAt'
-    } = req.query;
+    const { category, tag, search, featured } = req.query;
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit) || 10));
 
-    const query = { status: 'PUBLISHED' };
+    if (category && !CATEGORIES.includes(category)) {
+      return res.json({
+        success: true, blogs: [],
+        pagination: { page, limit, total: 0, pages: 1 },
+      });
+    }
 
-    // Filters
-    if (category) query.category = category;
-    if (tag) query.tags = tag;
-    if (featured !== undefined) query.featured = featured === 'true';
+    const where = { status: "PUBLISHED" };
+    if (category) where.category = category;
+    if (tag) where.tags = { has: tag };
+    if (featured !== undefined) where.featured = featured === "true";
     if (search) {
-      query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { excerpt: { $regex: search, $options: 'i' } },
-        { content: { $regex: search, $options: 'i' } }
+      where.OR = [
+        { title: { contains: search, mode: "insensitive" } },
+        { excerpt: { contains: search, mode: "insensitive" } },
+        { content: { contains: search, mode: "insensitive" } },
       ];
     }
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-
     const [blogs, total] = await Promise.all([
-      Blog.find(query)
-        .select('title slug excerpt featuredImage category tags publishedAt views readingTime authorName')
-        .sort(sort)
-        .skip(skip)
-        .limit(parseInt(limit))
-        .lean(),
-      Blog.countDocuments(query)
+      prisma.blog.findMany({
+        where,
+        select: LIST_SELECT,
+        orderBy: { publishedAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.blog.count({ where }),
     ]);
 
     res.json({
       success: true,
-      blogs,
-      pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
-        total,
-        pages: Math.ceil(total / parseInt(limit))
-      }
+      blogs: blogs.map(toClient),
+      pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) },
     });
   } catch (error) {
-    console.error('Get blogs error:', error);
-    res.status(500).json({ error: 'Failed to fetch blogs' });
+    console.error("Get blogs error:", error);
+    res.status(500).json({ error: "Failed to fetch blogs" });
   }
 });
 
-// GET /api/blog/featured - Get featured blogs
-router.get('/featured', async (req, res) => {
+// GET /api/blog/featured
+router.get("/featured", async (req, res) => {
   try {
-    const blogs = await Blog.find({
-      status: 'PUBLISHED',
-      featured: true
-    })
-      .select('title slug excerpt featuredImage category tags publishedAt authorName')
-      .sort('-publishedAt')
-      .limit(6)
-      .lean();
-
-    res.json({ success: true, blogs });
+    const blogs = await prisma.blog.findMany({
+      where: { status: "PUBLISHED", featured: true },
+      select: LIST_SELECT,
+      orderBy: { publishedAt: "desc" },
+      take: 6,
+    });
+    res.json({ success: true, blogs: blogs.map(toClient) });
   } catch (error) {
-    console.error('Get featured blogs error:', error);
-    res.status(500).json({ error: 'Failed to fetch featured blogs' });
+    console.error("Get featured blogs error:", error);
+    res.status(500).json({ error: "Failed to fetch featured blogs" });
   }
 });
 
-// GET /api/blog/categories - Get all categories with count
-router.get('/categories', async (req, res) => {
+// GET /api/blog/categories
+router.get("/categories", async (req, res) => {
   try {
-    const categories = await Blog.aggregate([
-      { $match: { status: 'PUBLISHED' } },
-      { $group: { _id: '$category', count: { $sum: 1 } } },
-      { $sort: { count: -1 } }
-    ]);
+    const groups = await prisma.blog.groupBy({
+      by: ["category"],
+      where: { status: "PUBLISHED" },
+      _count: { _all: true },
+    });
+    const categories = groups
+      .map((g) => ({ name: g.category, count: g._count._all }))
+      .sort((a, b) => b.count - a.count);
+    res.json({ success: true, categories });
+  } catch (error) {
+    console.error("Get categories error:", error);
+    res.status(500).json({ error: "Failed to fetch categories" });
+  }
+});
+
+// ─── Admin (must be above /:slug) ────────────────────────────────────────────
+
+// GET /api/blog/admin/list - all posts including drafts
+router.get("/admin/list", adminOnly, needs("blog:read", "blog:write"), async (req, res) => {
+  try {
+    const blogs = await prisma.blog.findMany({
+      select: { ...LIST_SELECT, status: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    });
+    res.json({ success: true, blogs: blogs.map(toClient) });
+  } catch (error) {
+    console.error("Admin list blogs error:", error);
+    res.status(500).json({ error: "Failed to fetch blogs" });
+  }
+});
+
+// ─── Public: single post ─────────────────────────────────────────────────────
+
+// GET /api/blog/:slug
+router.get("/:slug", async (req, res) => {
+  try {
+    const blog = await prisma.blog.findFirst({
+      where: { slug: req.params.slug, status: "PUBLISHED" },
+    });
+    if (!blog) return res.status(404).json({ error: "Blog not found" });
+
+    await prisma.blog.update({
+      where: { id: blog.id },
+      data: { views: { increment: 1 } },
+    });
+
+    const relatedPosts = await prisma.blog.findMany({
+      where: { id: { not: blog.id }, category: blog.category, status: "PUBLISHED" },
+      select: {
+        id: true, title: true, slug: true, excerpt: true,
+        featuredImage: true, publishedAt: true, readingTime: true,
+      },
+      orderBy: { publishedAt: "desc" },
+      take: 3,
+    });
 
     res.json({
       success: true,
-      categories: categories.map(c => ({ name: c._id, count: c.count }))
+      blog: toClient(blog),
+      relatedPosts: relatedPosts.map(toClient),
     });
   } catch (error) {
-    console.error('Get categories error:', error);
-    res.status(500).json({ error: 'Failed to fetch categories' });
+    console.error("Get blog error:", error);
+    res.status(500).json({ error: "Failed to fetch blog" });
   }
 });
 
-// GET /api/blog/tags - Get all tags with count
-router.get('/tags', async (req, res) => {
+// POST /api/blog/:id/like
+router.post("/:id/like", async (req, res) => {
   try {
-    const tags = await Blog.aggregate([
-      { $match: { status: 'PUBLISHED' } },
-      { $unwind: '$tags' },
-      { $group: { _id: '$tags', count: { $sum: 1 } } },
-      { $sort: { count: -1 } },
-      { $limit: 50 }
-    ]);
-
-    res.json({
-      success: true,
-      tags: tags.map(t => ({ name: t._id, count: t.count }))
+    const blog = await prisma.blog.update({
+      where: { id: req.params.id },
+      data: { likes: { increment: 1 } },
+      select: { likes: true },
     });
+    res.json({ success: true, likes: blog.likes });
   } catch (error) {
-    console.error('Get tags error:', error);
-    res.status(500).json({ error: 'Failed to fetch tags' });
+    if (error.code === "P2025") return res.status(404).json({ error: "Blog not found" });
+    console.error("Like blog error:", error);
+    res.status(500).json({ error: "Failed to like blog" });
   }
 });
 
-// GET /api/blog/:slug - Get single blog by slug
-router.get('/:slug', async (req, res) => {
+// ─── Admin writes ────────────────────────────────────────────────────────────
+
+// POST /api/blog
+router.post("/", adminOnly, needs("blog:write"), async (req, res) => {
   try {
-    const blog = await Blog.findOne({
-      slug: req.params.slug,
-      status: 'PUBLISHED'
-    })
-      .populate('relatedCenters', 'name slug city state rating image')
-      .lean();
+    const b = req.body;
+    const title = String(b.title || "").trim();
+    const content = String(b.content || "");
+    const excerpt = b.excerpt ? String(b.excerpt).trim() : null;
 
-    if (!blog) {
-      return res.status(404).json({ error: 'Blog not found' });
-    }
+    if (!title) return res.status(400).json({ error: "Title is required" });
+    if (title.length > 200) return res.status(400).json({ error: "Title must be 200 characters or fewer" });
+    if (!content.trim()) return res.status(400).json({ error: "Content is required" });
+    if (excerpt && excerpt.length > 300) return res.status(400).json({ error: "Excerpt must be 300 characters or fewer" });
 
-    // Increment views
-    await Blog.updateOne({ _id: blog._id }, { $inc: { views: 1 } });
+    const category = b.category || "GENERAL";
+    const status = b.status || "DRAFT";
+    if (!CATEGORIES.includes(category)) return res.status(400).json({ error: "Invalid category" });
+    if (!STATUSES.includes(status)) return res.status(400).json({ error: "Invalid status" });
 
-    // Get related posts (same category, exclude current)
-    const relatedPosts = await Blog.find({
-      _id: { $ne: blog._id },
-      category: blog.category,
-      status: 'PUBLISHED'
-    })
-      .select('title slug excerpt featuredImage publishedAt readingTime')
-      .sort('-publishedAt')
-      .limit(3)
-      .lean();
+    const slug = slugify(b.slug || title);
+    if (!slug) return res.status(400).json({ error: "Invalid slug" });
 
-    res.json({
-      success: true,
-      blog,
-      relatedPosts
-    });
-  } catch (error) {
-    console.error('Get blog error:', error);
-    res.status(500).json({ error: 'Failed to fetch blog' });
-  }
-});
-
-// POST /api/blog - Create new blog (protected - admin only)
-router.post('/', authenticateInstitute, async (req, res) => {
-  try {
-    const {
-      title,
-      slug,
-      excerpt,
-      content,
-      featuredImage,
-      category,
-      tags,
-      status,
-      metaTitle,
-      metaDescription,
-      metaKeywords,
-      relatedCenters,
-      featured,
-      scheduledFor
-    } = req.body;
-
-    // Generate slug if not provided
-    const blogSlug = slug || title.toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-
-    // Check if slug exists
-    const existingBlog = await Blog.findOne({ slug: blogSlug });
-    if (existingBlog) {
-      return res.status(400).json({ error: 'Slug already exists' });
-    }
-
-    const blog = new Blog({
-      title,
-      slug: blogSlug,
-      excerpt,
-      content,
-      featuredImage,
-      category,
-      tags,
-      status,
-      author: req.institute._id,
-      authorName: req.institute.instituteName || 'Inscovia Team',
-      metaTitle: metaTitle || title,
-      metaDescription: metaDescription || excerpt,
-      metaKeywords,
-      relatedCenters,
-      featured: featured || false,
-      scheduledFor
+    const author = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: { name: true },
     });
 
-    await blog.save();
+    const blog = await prisma.blog.create({
+      data: {
+        title,
+        slug,
+        excerpt,
+        content,
+        featuredImage: b.featuredImage || null,
+        category,
+        tags: normalizeTags(b.tags),
+        status,
+        publishedAt: status === "PUBLISHED" ? new Date() : null,
+        readingTime: readingTimeOf(content),
+        metaTitle: (b.metaTitle || title).slice(0, 60),
+        metaDescription: (b.metaDescription || excerpt || "").slice(0, 160) || null,
+        featured: Boolean(b.featured),
+        authorId: req.userId,
+        authorName: author?.name || "Inscovia Team",
+      },
+    });
 
     res.status(201).json({
       success: true,
-      message: 'Blog created successfully',
-      blog
+      message: "Blog created successfully",
+      blog: toClient(blog),
     });
   } catch (error) {
-    console.error('Create blog error:', error);
-    res.status(500).json({ error: 'Failed to create blog' });
+    if (error.code === "P2002") return res.status(400).json({ error: "Slug already exists" });
+    console.error("Create blog error:", error);
+    res.status(500).json({ error: "Failed to create blog" });
   }
 });
 
-// PUT /api/blog/:id - Update blog (protected - admin only)
-router.put('/:id', authenticateInstitute, async (req, res) => {
+// PUT /api/blog/:id
+router.put("/:id", adminOnly, needs("blog:write"), async (req, res) => {
   try {
-    const blog = await Blog.findByIdAndUpdate(
-      req.params.id,
-      {
-        ...req.body,
-        updatedAt: Date.now()
-      },
-      { new: true, runValidators: true }
-    );
+    const existing = await prisma.blog.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ error: "Blog not found" });
 
-    if (!blog) {
-      return res.status(404).json({ error: 'Blog not found' });
+    const b = req.body;
+    const data = {};
+
+    if (b.title !== undefined) {
+      const t = String(b.title).trim();
+      if (!t || t.length > 200) return res.status(400).json({ error: "Title must be 1-200 characters" });
+      data.title = t;
     }
+    if (b.slug !== undefined) {
+      const s = slugify(b.slug);
+      if (!s) return res.status(400).json({ error: "Invalid slug" });
+      data.slug = s;
+    }
+    if (b.excerpt !== undefined) {
+      const e = b.excerpt ? String(b.excerpt).trim() : null;
+      if (e && e.length > 300) return res.status(400).json({ error: "Excerpt must be 300 characters or fewer" });
+      data.excerpt = e;
+    }
+    if (b.content !== undefined) {
+      if (!String(b.content).trim()) return res.status(400).json({ error: "Content is required" });
+      data.content = String(b.content);
+      data.readingTime = readingTimeOf(data.content);
+    }
+    if (b.featuredImage !== undefined) data.featuredImage = b.featuredImage || null;
+    if (b.category !== undefined) {
+      if (!CATEGORIES.includes(b.category)) return res.status(400).json({ error: "Invalid category" });
+      data.category = b.category;
+    }
+    if (b.status !== undefined) {
+      if (!STATUSES.includes(b.status)) return res.status(400).json({ error: "Invalid status" });
+      data.status = b.status;
+      if (b.status === "PUBLISHED" && !existing.publishedAt) data.publishedAt = new Date();
+    }
+    if (b.tags !== undefined) data.tags = normalizeTags(b.tags);
+    if (b.metaTitle !== undefined) data.metaTitle = String(b.metaTitle || "").slice(0, 60) || null;
+    if (b.metaDescription !== undefined) data.metaDescription = String(b.metaDescription || "").slice(0, 160) || null;
+    if (b.featured !== undefined) data.featured = Boolean(b.featured);
 
-    res.json({
-      success: true,
-      message: 'Blog updated successfully',
-      blog
-    });
+    const blog = await prisma.blog.update({ where: { id: req.params.id }, data });
+
+    res.json({ success: true, message: "Blog updated successfully", blog: toClient(blog) });
   } catch (error) {
-    console.error('Update blog error:', error);
-    res.status(500).json({ error: 'Failed to update blog' });
+    if (error.code === "P2002") return res.status(400).json({ error: "Slug already exists" });
+    console.error("Update blog error:", error);
+    res.status(500).json({ error: "Failed to update blog" });
   }
 });
 
-// DELETE /api/blog/:id - Delete blog (protected - admin only)
-router.delete('/:id', authenticateInstitute, async (req, res) => {
+// DELETE /api/blog/:id
+router.delete("/:id", adminOnly, needs("blog:write"), async (req, res) => {
   try {
-    const blog = await Blog.findByIdAndDelete(req.params.id);
-
-    if (!blog) {
-      return res.status(404).json({ error: 'Blog not found' });
-    }
-
-    res.json({
-      success: true,
-      message: 'Blog deleted successfully'
-    });
+    await prisma.blog.delete({ where: { id: req.params.id } });
+    res.json({ success: true, message: "Blog deleted successfully" });
   } catch (error) {
-    console.error('Delete blog error:', error);
-    res.status(500).json({ error: 'Failed to delete blog' });
+    if (error.code === "P2025") return res.status(404).json({ error: "Blog not found" });
+    console.error("Delete blog error:", error);
+    res.status(500).json({ error: "Failed to delete blog" });
   }
 });
 
-// POST /api/blog/:id/like - Like a blog post
-router.post('/:id/like', async (req, res) => {
-  try {
-    const blog = await Blog.findByIdAndUpdate(
-      req.params.id,
-      { $inc: { likes: 1 } },
-      { new: true }
-    ).select('likes');
-
-    if (!blog) {
-      return res.status(404).json({ error: 'Blog not found' });
-    }
-
-    res.json({
-      success: true,
-      likes: blog.likes
-    });
-  } catch (error) {
-    console.error('Like blog error:', error);
-    res.status(500).json({ error: 'Failed to like blog' });
-  }
-});
-
-module.exports = router;
+export default router;

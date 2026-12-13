@@ -2,9 +2,153 @@
 "use client";
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { Calendar, Clock, Eye, Tag } from 'lucide-react';
+import { Calendar, Clock, Eye } from 'lucide-react';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api';
+
+// Soft tints for posts that have no featured image
+const COVER_TINTS = [
+  'bg-indigo-100 text-indigo-900',
+  'bg-emerald-100 text-emerald-900',
+  'bg-amber-100 text-amber-900',
+  'bg-sky-100 text-sky-900',
+  'bg-rose-100 text-rose-900',
+];
+
+function tintFor(text = '') {
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  return COVER_TINTS[hash % COVER_TINTS.length];
+}
+
+const formatCategory = (cat) =>
+  cat?.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()) || '';
+
+const formatDate = (date) => {
+  if (!date) return '';
+  return new Date(date).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+};
+
+function Cover({ blog, large = false }) {
+  if (blog.featuredImage) {
+    return (
+      <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-slate-100">
+        <img
+          src={blog.featuredImage}
+          alt={blog.title}
+          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
+          loading={large ? 'eager' : 'lazy'}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`flex aspect-[16/10] items-end rounded-xl p-5 ${tintFor(blog.category)}`}
+      aria-hidden="true"
+    >
+      <span className={`font-serif font-semibold leading-tight ${large ? 'text-3xl sm:text-4xl' : 'text-2xl'}`}>
+        {formatCategory(blog.category) || 'Inscovia guide'}
+      </span>
+    </div>
+  );
+}
+
+function Meta({ blog }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+      {blog.publishedAt && (
+        <span className="inline-flex items-center gap-1.5">
+          <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+          {formatDate(blog.publishedAt)}
+        </span>
+      )}
+      {blog.readingTime > 0 && (
+        <span className="inline-flex items-center gap-1.5">
+          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+          {blog.readingTime} min read
+        </span>
+      )}
+      {blog.views > 0 && (
+        <span className="inline-flex items-center gap-1.5">
+          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+          {blog.views}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function FeaturedPost({ blog }) {
+  return (
+    <Link
+      href={`/blog/${blog.slug}`}
+      className="group grid gap-6 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-4 lg:grid-cols-2 lg:items-center lg:gap-10"
+    >
+      <Cover blog={blog} large />
+      <div>
+        <p className="mb-3 text-sm font-semibold text-indigo-700">
+          {formatCategory(blog.category)}
+        </p>
+        <h2 className="mb-4 font-serif text-3xl font-semibold leading-tight tracking-tight text-slate-900 group-hover:text-indigo-700 sm:text-4xl">
+          {blog.title}
+        </h2>
+        {blog.excerpt && (
+          <p className="mb-5 line-clamp-3 text-base leading-relaxed text-slate-600">
+            {blog.excerpt}
+          </p>
+        )}
+        <Meta blog={blog} />
+      </div>
+    </Link>
+  );
+}
+
+function PostCard({ blog }) {
+  return (
+    <Link
+      href={`/blog/${blog.slug}`}
+      className="group flex flex-col rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-4"
+    >
+      <Cover blog={blog} />
+      <div className="pt-4">
+        <p className="mb-2 text-sm font-semibold text-indigo-700">
+          {formatCategory(blog.category)}
+        </p>
+        <h3 className="mb-2 line-clamp-2 font-serif text-xl font-semibold leading-snug text-slate-900 group-hover:text-indigo-700">
+          {blog.title}
+        </h3>
+        {blog.excerpt && (
+          <p className="mb-3 line-clamp-2 text-sm leading-relaxed text-slate-600">
+            {blog.excerpt}
+          </p>
+        )}
+        <Meta blog={blog} />
+      </div>
+    </Link>
+  );
+}
+
+function Skeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-x-6 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
+      {[1, 2, 3, 4, 5, 6].map((i) => (
+        <div key={i} className="animate-pulse motion-reduce:animate-none">
+          <div className="mb-4 aspect-[16/10] rounded-xl bg-slate-200" />
+          <div className="mb-3 h-4 w-1/4 rounded bg-slate-200" />
+          <div className="mb-2 h-6 w-4/5 rounded bg-slate-200" />
+          <div className="h-4 w-2/3 rounded bg-slate-200" />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function BlogClient() {
   const [blogs, setBlogs] = useState([]);
@@ -14,11 +158,13 @@ export default function BlogClient() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api';
+  // Categories only need to load once
+  useEffect(() => {
+    loadCategories();
+  }, []);
 
   useEffect(() => {
     loadBlogs();
-    loadCategories();
   }, [selectedCategory, page]);
 
   async function loadBlogs() {
@@ -27,7 +173,7 @@ export default function BlogClient() {
       const params = new URLSearchParams({
         page,
         limit: 12,
-        ...(selectedCategory && { category: selectedCategory })
+        ...(selectedCategory && { category: selectedCategory }),
       });
 
       const res = await fetch(`${API_URL}/blog?${params}`);
@@ -52,182 +198,142 @@ export default function BlogClient() {
     }
   }
 
-  const formatCategory = (cat) => {
-    return cat?.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) || '';
-  };
+  function chooseCategory(name) {
+    setSelectedCategory(name);
+    setPage(1);
+  }
 
-  const formatDate = (date) => {
-    return new Date(date).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
+  const showFeatured = page === 1 && selectedCategory === '' && blogs.length > 0;
+  const featured = showFeatured ? blogs[0] : null;
+  const gridPosts = showFeatured ? blogs.slice(1) : blogs;
+
+  const chipBase =
+    'shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2';
+  const chipOn = 'bg-slate-900 text-white';
+  const chipOff = 'border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50';
 
   return (
     <>
-      <Navbar />
-
-      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6">
+      <main className="mx-auto max-w-7xl px-4 pb-24 pt-10 sm:px-6 sm:pt-14 lg:pb-16">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">
-            Blog
+        <header className="mb-8 max-w-2xl sm:mb-10">
+          <h1 className="mb-3 font-serif text-4xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-5xl">
+            Guides for choosing where to learn
           </h1>
-          <p className="text-gray-600">
-            Expert guides, reviews, and insights on training and education
+          <p className="text-base leading-relaxed text-slate-600 sm:text-lg">
+            Fees, course comparisons and practical advice for picking a training center or college in India.
           </p>
-        </div>
+        </header>
 
-        {/* Category Filter */}
-        <div className="mb-6">
-          <div className="flex flex-wrap gap-2">
+        {/* Category filter */}
+        <nav
+          aria-label="Article categories"
+          className="-mx-4 mb-10 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+        >
+          <button
+            onClick={() => chooseCategory('')}
+            aria-pressed={selectedCategory === ''}
+            className={`${chipBase} ${selectedCategory === '' ? chipOn : chipOff}`}
+          >
+            All articles
+          </button>
+          {categories.map((cat) => (
             <button
-              onClick={() => setSelectedCategory('')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                selectedCategory === ''
-                  ? 'bg-accent text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
+              key={cat.name}
+              onClick={() => chooseCategory(cat.name)}
+              aria-pressed={selectedCategory === cat.name}
+              className={`${chipBase} ${selectedCategory === cat.name ? chipOn : chipOff}`}
             >
-              All Posts
+              {formatCategory(cat.name)}
+              <span className={selectedCategory === cat.name ? 'ml-1.5 text-slate-300' : 'ml-1.5 text-slate-400'}>
+                {cat.count}
+              </span>
             </button>
-            {categories.map((cat) => (
-              <button
-                key={cat.name}
-                onClick={() => setSelectedCategory(cat.name)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  selectedCategory === cat.name
-                    ? 'bg-accent text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                {formatCategory(cat.name)} ({cat.count})
-              </button>
-            ))}
-          </div>
-        </div>
+          ))}
+        </nav>
 
-        {/* Blog Grid */}
+        {/* Content */}
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="animate-pulse">
-                <div className="bg-gray-200 rounded-lg h-48 mb-4"></div>
-                <div className="h-6 bg-gray-200 rounded w-3/4 mb-2"></div>
-                <div className="h-4 bg-gray-200 rounded w-full mb-2"></div>
-                <div className="h-4 bg-gray-200 rounded w-2/3"></div>
-              </div>
-            ))}
-          </div>
+          <Skeleton />
         ) : blogs.length === 0 ? (
-          <div className="text-center py-12 bg-gray-50 rounded-lg">
-            <p className="text-gray-600 text-lg mb-4">No blog posts found</p>
-            <p className="text-gray-500 text-sm">Check back soon for new content!</p>
-          </div>
+          <section className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center sm:py-20">
+            {selectedCategory ? (
+              <>
+                <h2 className="mb-2 font-serif text-2xl font-semibold text-slate-900">
+                  No articles in this category yet
+                </h2>
+                <p className="mx-auto mb-6 max-w-md text-slate-600">
+                  Try another category, or see everything we've published.
+                </p>
+                <button
+                  onClick={() => chooseCategory('')}
+                  className="rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                >
+                  Show all articles
+                </button>
+              </>
+            ) : (
+              <>
+                <h2 className="mb-2 font-serif text-2xl font-semibold text-slate-900">
+                  Our first guides are on the way
+                </h2>
+                <p className="mx-auto mb-6 max-w-md text-slate-600">
+                  While we write them, you can compare training centers and colleges and send free enquiries.
+                </p>
+                <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+                  <Link
+                    href="/centers"
+                    className="rounded-full bg-indigo-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                  >
+                    Browse centers
+                  </Link>
+                  <Link
+                    href="/colleges"
+                    className="rounded-full border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                  >
+                    Browse colleges
+                  </Link>
+                </div>
+              </>
+            )}
+          </section>
         ) : (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {blogs.map((blog) => (
-                <Link
-                  key={blog._id}
-                  href={`/blog/${blog.slug}`}
-                  className="group bg-white rounded-lg overflow-hidden border hover:shadow-lg transition-shadow"
-                >
-                  {/* Featured Image */}
-                  {blog.featuredImage ? (
-                    <div className="relative h-48 bg-gray-100 overflow-hidden">
-                      <img
-                        src={blog.featuredImage}
-                        alt={blog.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        loading="lazy"
-                      />
-                    </div>
-                  ) : (
-                    <div className="h-48 bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-                      <svg className="w-16 h-16 text-white opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                    </div>
-                  )}
+            {featured && (
+              <div className="mb-14 border-b border-slate-200 pb-14">
+                <FeaturedPost blog={featured} />
+              </div>
+            )}
 
-                  {/* Content */}
-                  <div className="p-4">
-                    {/* Category Badge */}
-                    <span className="inline-block px-2 py-1 bg-accent/10 text-accent rounded text-xs font-medium mb-2">
-                      {formatCategory(blog.category)}
-                    </span>
-
-                    {/* Title */}
-                    <h2 className="text-lg font-bold text-gray-900 mb-2 line-clamp-2 group-hover:text-accent transition-colors">
-                      {blog.title}
-                    </h2>
-
-                    {/* Excerpt */}
-                    {blog.excerpt && (
-                      <p className="text-gray-600 text-sm mb-3 line-clamp-2">
-                        {blog.excerpt}
-                      </p>
-                    )}
-
-                    {/* Meta Info */}
-                    <div className="flex items-center gap-4 text-xs text-gray-500">
-                      <div className="flex items-center gap-1">
-                        <Calendar className="w-3.5 h-3.5" />
-                        {formatDate(blog.publishedAt)}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        {blog.readingTime} min read
-                      </div>
-                      {blog.views > 0 && (
-                        <div className="flex items-center gap-1">
-                          <Eye className="w-3.5 h-3.5" />
-                          {blog.views}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
+            {gridPosts.length > 0 && (
+              <div className="grid grid-cols-1 gap-x-6 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
+                {gridPosts.map((blog) => (
+                  <PostCard key={blog._id} blog={blog} />
+                ))}
+              </div>
+            )}
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="flex justify-center gap-2 mt-8">
+              <nav aria-label="Pagination" className="mt-14 flex items-center justify-center gap-4">
                 <button
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page === 1}
-                  className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-200 transition-colors"
+                  className="rounded-full border border-slate-200 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
                 >
                   Previous
                 </button>
-
-                <div className="flex items-center gap-2">
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                    <button
-                      key={pageNum}
-                      onClick={() => setPage(pageNum)}
-                      className={`w-10 h-10 rounded-lg font-medium transition-colors ${
-                        page === pageNum
-                          ? 'bg-accent text-white'
-                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                      }`}
-                    >
-                      {pageNum}
-                    </button>
-                  ))}
-                </div>
-
+                <span className="text-sm text-slate-600">
+                  Page {page} of {totalPages}
+                </span>
                 <button
-                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page === totalPages}
-                  className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-200 transition-colors"
+                  className="rounded-full border border-slate-200 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
                 >
                   Next
                 </button>
-              </div>
+              </nav>
             )}
           </>
         )}

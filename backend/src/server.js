@@ -28,6 +28,7 @@ import { expireOldBanners } from "./controllers/banner.controller.js";
 import feedRoutes from "./routes/feed.routes.js";
 import socialRouter from "./routes/social.routes.js";
 import typingRouter from "./routes/typing.routes.js";
+import blogRouter from "./routes/blog.routes.js"; // ✅ ADDED
 
 dotenv.config();
 
@@ -101,6 +102,7 @@ app.use("/api/org", orgRouter);
 app.use("/api/feed", feedRoutes);
 app.use("/api/social", socialRouter);
 app.use("/api/typing", typingRouter);
+app.use("/api/blog", blogRouter); // ✅ ADDED
 
 app.get("/", (req, res) => {
   res.json({ message: "Inscovia API is running ✅" });

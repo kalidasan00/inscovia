@@ -2,7 +2,6 @@
 "use client";
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import Navbar from '../../../components/Navbar';
 import Footer from '../../../components/Footer';
 import { Calendar, Clock, Eye, Heart, Share2, Tag, ArrowLeft } from 'lucide-react';
 
@@ -90,7 +89,6 @@ export default function BlogDetailClient({ slug }) {
   if (loading) {
     return (
       <>
-        <Navbar />
         <main className="max-w-4xl mx-auto px-4 py-8">
           <div className="animate-pulse">
             <div className="h-8 bg-gray-200 rounded w-3/4 mb-4"></div>
@@ -110,12 +108,11 @@ export default function BlogDetailClient({ slug }) {
   if (!blog) {
     return (
       <>
-        <Navbar />
         <main className="max-w-4xl mx-auto px-4 py-8">
           <div className="text-center py-12">
-            <h2 className="text-2xl font-bold mb-4">Blog Post Not Found</h2>
+            <h2 className="text-2xl font-bold mb-4">Article Not Found</h2>
             <Link href="/blog" className="text-accent hover:underline">
-              ← Back to Blog
+              ← Back to Articles
             </Link>
           </div>
         </main>
@@ -126,14 +123,12 @@ export default function BlogDetailClient({ slug }) {
 
   return (
     <>
-      <Navbar />
-
       {/* Breadcrumb */}
       <nav className="max-w-4xl mx-auto px-4 py-3 text-sm" aria-label="Breadcrumb">
         <ol className="flex items-center gap-2 text-gray-600">
           <li><Link href="/" className="hover:text-accent">Home</Link></li>
           <li>/</li>
-          <li><Link href="/blog" className="hover:text-accent">Blog</Link></li>
+          <li><Link href="/blog" className="hover:text-accent">Articles</Link></li>
           <li>/</li>
           <li className="text-gray-900 truncate max-w-[200px]">{blog.title}</li>
         </ol>
@@ -305,7 +300,7 @@ export default function BlogDetailClient({ slug }) {
             className="inline-flex items-center gap-2 text-accent hover:text-accent/80 font-medium"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Blog
+            Back to Articles
           </Link>
         </div>
       </article>
