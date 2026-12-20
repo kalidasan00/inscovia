@@ -82,7 +82,7 @@ async function getCenters() {
   try {
     const res = await fetch(
       `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api'}/centers`,
-      { next: { revalidate: 3600 } }
+      { next: { revalidate: 60 } } // refresh at most every minute so admin photo changes show quickly
     );
     if (!res.ok) return [];
     const data = await res.json();
