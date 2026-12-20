@@ -62,12 +62,23 @@ function PhotosModal({ center, onClose, onChanged }) {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [removeUrl, setRemoveUrl] = useState(null);
+  const [editing, setEditing] = useState(null); // { file, kind: "logo" | "cover" } being adjusted
+  const subDialogOpen = useRef(false);
+  subDialogOpen.current = Boolean(removeUrl || editing);
+
+  // Check the file, then open the editor (nothing uploads until Save)
+  const openEditor = (kind, f) => {
+    const problem = checkFile(f);
+    if (problem) { setError(problem); return; }
+    setError(null);
+    setEditing({ file: f, kind });
+  };
 
   const token = () => localStorage.getItem("adminToken");
 
   useEffect(() => {
     loadPhotos();
-    const onKey = (e) => { if (e.key === "Escape" && !removeUrl) onClose(); };
+    const onKey = (e) => { if (e.key === "Escape" && !subDialogOpen.current) onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -223,14 +234,14 @@ function PhotosModal({ center, onClose, onChanged }) {
                   </div>
                   <div>
                     <FilePickButton
-                      onPick={(f) => upload("logo", f)}
+                      onPick={(f) => openEditor("logo", f)}
                       disabled={anyBusy}
                       busy={busy === "logo"}
                       className={`${btn} bg-primary text-white hover:bg-primary/90`}
                     >
                       {data.logo ? "Replace logo" : "Upload logo"}
                     </FilePickButton>
-                    <p className="text-xs text-gray-500 mt-1.5">Square image works best.</p>
+                    <p className="text-xs text-gray-500 mt-1.5">You can fit or crop it before saving.</p>
                   </div>
                 </div>
               </section>
@@ -246,7 +257,7 @@ function PhotosModal({ center, onClose, onChanged }) {
                   )}
                 </div>
                 <FilePickButton
-                  onPick={(f) => upload("cover", f)}
+                  onPick={(f) => openEditor("cover", f)}
                   disabled={anyBusy}
                   busy={busy === "cover"}
                   className={`${btn} bg-primary text-white hover:bg-primary/90`}
@@ -303,6 +314,19 @@ function PhotosModal({ center, onClose, onChanged }) {
         </div>
       </div>
 
+      {editing && (
+        <ImageEditor
+          file={editing.file}
+          kind={editing.kind}
+          onCancel={() => setEditing(null)}
+          onSave={(edited) => {
+            const kind = editing.kind;
+            setEditing(null);
+            upload(kind, edited);
+          }}
+        />
+      )}
+
       {removeUrl && (
         <ConfirmModal
           message="Remove this photo from the gallery? It will also be deleted from storage."
@@ -311,6 +335,320 @@ function PhotosModal({ center, onClose, onChanged }) {
           onCancel={() => setRemoveUrl(null)}
         />
       )}
+    </div>
+  );
+}
+
+// ─── Image editor: fit or crop before upload (logo = square, cover = 16:9) ───
+const EDITOR_SETTINGS = {
+  logo: {
+    title: "Adjust logo",
+    out: [512, 512],       // saved image size (px)
+    preview: [256, 256],   // editor frame (CSS px)
+    mini: [48, 48],
+    miniLabel: "How it looks on the center card",
+    miniClass: "rounded-lg border-2 border-white shadow",
+    fitPadding: 0.9,       // in Fit mode the image fills 90% of the frame
+    mime: "image/png",
+    ext: "png",
+    saveLabel: "Save logo",
+    fitHint: "The whole logo is kept. Empty space is filled with the background colour.",
+  },
+  cover: {
+    title: "Adjust cover",
+    out: [1600, 900],
+    preview: [320, 180],
+    mini: [160, 90],
+    miniLabel: "How it looks as the cover",
+    miniClass: "rounded-md shadow",
+    fitPadding: 1,
+    mime: "image/jpeg",
+    quality: 0.9,
+    ext: "jpg",
+    saveLabel: "Save cover",
+    fitHint: "The whole image is kept. Empty space is filled with the background colour.",
+  },
+};
+
+function ImageEditor({ file, kind, onCancel, onSave }) {
+  const cfg = EDITOR_SETTINGS[kind];
+  const [PW, PH] = cfg.preview;
+
+  const [img, setImg] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [mode, setMode] = useState("crop");  // "fit" | "crop"
+  const [bg, setBg] = useState("#ffffff");   // white | black
+  const [zoom, setZoom] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 }); // crop offset in preview px
+  const [saving, setSaving] = useState(false);
+
+  const canvasRef = useRef(null);
+  const miniRef = useRef(null);
+  const drag = useRef(null);
+
+  // Load the picked file
+  useEffect(() => {
+    // "active" ignores events from an earlier run (React runs effects twice in dev mode)
+    let active = true;
+    setImg(null);
+    setLoadError(false);
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      if (!active) return;
+      setImg(image);
+      setZoom(1);
+      setOffset({ x: 0, y: 0 });
+      // Start in Fit mode when the image shape is very different from the frame
+      const frameRatio = PW / PH;
+      const ratio = image.naturalWidth / image.naturalHeight;
+      setMode(ratio / frameRatio > 1.15 || ratio / frameRatio < 0.87 ? (kind === "logo" ? "fit" : "crop") : "crop");
+    };
+    image.onerror = () => { if (active) setLoadError(true); };
+    image.src = url;
+    return () => {
+      active = false;
+      URL.revokeObjectURL(url);
+    };
+  }, [file, kind, PW, PH]);
+
+  // Keep the crop inside the frame
+  const clampOffset = (o, z = zoom) => {
+    if (!img) return o;
+    const base = Math.max(PW / img.naturalWidth, PH / img.naturalHeight) * z;
+    const maxX = Math.max(0, (img.naturalWidth * base - PW) / 2);
+    const maxY = Math.max(0, (img.naturalHeight * base - PH) / 2);
+    return {
+      x: Math.min(maxX, Math.max(-maxX, o.x)),
+      y: Math.min(maxY, Math.max(-maxY, o.y)),
+    };
+  };
+
+  // Draw the image onto a canvas of size W x H (same proportions as the frame)
+  const draw = (ctx, W, H) => {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    if (!img) return;
+
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    let scale;
+    let dx;
+    let dy;
+
+    if (mode === "fit") {
+      scale = Math.min(W / w, H / h) * cfg.fitPadding;
+      dx = (W - w * scale) / 2;
+      dy = (H - h * scale) / 2;
+    } else {
+      scale = Math.max(W / w, H / h) * zoom;
+      const k = W / PW;
+      dx = (W - w * scale) / 2 + offset.x * k;
+      dy = (H - h * scale) / 2 + offset.y * k;
+    }
+
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, dx, dy, w * scale, h * scale);
+  };
+
+  // Redraw previews whenever something changes
+  useEffect(() => {
+    const dpr = window.devicePixelRatio || 1;
+    [[canvasRef.current, cfg.preview], [miniRef.current, cfg.mini]].forEach(([canvas, [cw, ch]]) => {
+      if (!canvas) return;
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
+      draw(canvas.getContext("2d"), canvas.width, canvas.height);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [img, mode, bg, zoom, offset]);
+
+  // Drag to move (crop mode)
+  const onPointerDown = (e) => {
+    if (mode !== "crop") return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, y: e.clientY, start: offset };
+  };
+  const onPointerMove = (e) => {
+    if (!drag.current) return;
+    const d = drag.current;
+    setOffset(clampOffset({ x: d.start.x + (e.clientX - d.x), y: d.start.y + (e.clientY - d.y) }));
+  };
+  const onPointerUp = () => { drag.current = null; };
+
+  // Arrow keys move the crop
+  const onKeyDown = (e) => {
+    if (mode !== "crop") return;
+    const step = e.shiftKey ? 20 : 5;
+    const moves = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+    const m = moves[e.key];
+    if (!m) return;
+    e.preventDefault();
+    setOffset((o) => clampOffset({ x: o.x + m[0], y: o.y + m[1] }));
+  };
+
+  const changeZoom = (z) => {
+    setZoom(z);
+    setOffset((o) => clampOffset(o, z));
+  };
+
+  const reset = () => { setZoom(1); setOffset({ x: 0, y: 0 }); };
+
+  const save = () => {
+    if (!img) return;
+    setSaving(true);
+    const [OW, OH] = cfg.out;
+    const canvas = document.createElement("canvas");
+    canvas.width = OW;
+    canvas.height = OH;
+    draw(canvas.getContext("2d"), OW, OH);
+    canvas.toBlob((blob) => {
+      setSaving(false);
+      if (!blob) return;
+      const name = (file.name || kind).replace(/\.[^.]+$/, "") + "." + cfg.ext;
+      onSave(new File([blob], name, { type: cfg.mime }));
+    }, cfg.mime, cfg.quality);
+  };
+
+  // Escape cancels the editor only
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onCancel(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
+
+  const seg = (active) =>
+    `flex-1 px-3 py-2 text-sm font-medium rounded-md ${active ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`;
+
+  const noun = kind === "logo" ? "logo" : "image";
+
+  return (
+    <div className="fixed inset-0 bg-black/60 z-[60] flex items-end sm:items-center justify-center sm:p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="image-editor-title"
+        className="bg-white w-full sm:max-w-md max-h-[94vh] overflow-y-auto rounded-t-2xl sm:rounded-xl shadow-xl"
+      >
+        <div className="px-5 py-4 border-b flex items-center justify-between">
+          <h3 id="image-editor-title" className="font-semibold text-gray-900">{cfg.title}</h3>
+          <button onClick={onCancel} aria-label="Cancel" className="p-2 -m-1 rounded-lg text-gray-500 hover:bg-gray-100">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-5">
+          {loadError ? (
+            <p className="text-sm text-red-600">This image couldn't be opened. Try a different file.</p>
+          ) : (
+            <>
+              {/* Mode */}
+              <div className="flex gap-1 p-1 bg-gray-100 rounded-lg" role="group" aria-label="Layout">
+                <button type="button" aria-pressed={mode === "fit"} onClick={() => setMode("fit")} className={seg(mode === "fit")}>
+                  Fit whole {noun}
+                </button>
+                <button type="button" aria-pressed={mode === "crop"} onClick={() => setMode("crop")} className={seg(mode === "crop")}>
+                  Crop
+                </button>
+              </div>
+
+              {/* Frame */}
+              <div className="flex justify-center">
+                <canvas
+                  ref={canvasRef}
+                  tabIndex={mode === "crop" ? 0 : -1}
+                  aria-label={mode === "crop" ? "Crop area. Drag or use arrow keys to move." : "Preview"}
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerUp}
+                  onKeyDown={onKeyDown}
+                  style={{ width: PW, maxWidth: "100%", height: "auto", aspectRatio: `${PW} / ${PH}`, touchAction: "none" }}
+                  className={`rounded-xl border border-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    mode === "crop" ? "cursor-grab active:cursor-grabbing" : ""
+                  }`}
+                />
+              </div>
+
+              {mode === "crop" ? (
+                <div>
+                  <label htmlFor="image-zoom" className="flex items-center justify-between text-sm font-medium text-gray-700 mb-1">
+                    Zoom
+                    <button type="button" onClick={reset} className="text-xs font-normal text-primary hover:underline">
+                      Reset
+                    </button>
+                  </label>
+                  <input
+                    id="image-zoom"
+                    type="range"
+                    min="1"
+                    max="3"
+                    step="0.01"
+                    value={zoom}
+                    onChange={(e) => changeZoom(parseFloat(e.target.value))}
+                    className="w-full accent-[#1E40AF]"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">Drag the image to choose which part shows.</p>
+                </div>
+              ) : (
+                <p className="text-xs text-gray-500 text-center">{cfg.fitHint}</p>
+              )}
+
+              {/* Background */}
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-2">Background</p>
+                <div className="flex gap-2" role="group" aria-label="Background colour">
+                  {[
+                    { label: "White", value: "#ffffff" },
+                    { label: "Black", value: "#000000" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={bg === opt.value}
+                      onClick={() => setBg(opt.value)}
+                      className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm ${
+                        bg === opt.value ? "border-primary ring-1 ring-primary text-gray-900" : "border-gray-300 text-gray-700 hover:bg-gray-50"
+                      }`}
+                    >
+                      <span className="w-4 h-4 rounded-full border border-gray-300" style={{ background: opt.value }} />
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                {mode === "crop" && (
+                  <p className="text-xs text-gray-500 mt-1.5">Shows only where the image doesn't fill the frame.</p>
+                )}
+              </div>
+
+              {/* Small preview */}
+              <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+                <canvas
+                  ref={miniRef}
+                  aria-hidden="true"
+                  style={{ width: cfg.mini[0], height: cfg.mini[1] }}
+                  className={`shrink-0 ${cfg.miniClass}`}
+                />
+                <p className="text-xs text-gray-600">{cfg.miniLabel}</p>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="px-5 py-4 border-t flex gap-3 justify-end">
+          <button onClick={onCancel} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-200">
+            Cancel
+          </button>
+          <button
+            onClick={save}
+            disabled={!img || saving || loadError}
+            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary/90 disabled:opacity-50"
+          >
+            {saving ? "Saving..." : cfg.saveLabel}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
