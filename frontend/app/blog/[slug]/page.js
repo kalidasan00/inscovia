@@ -1,23 +1,28 @@
 // app/blog/[slug]/page.js - BLOG DETAIL PAGE WITH SEO
+import { notFound } from 'next/navigation';
 import BlogDetailClient from './blog-detail-client';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api';
 
-async function getBlog(slug) {
+// Returns { blog, relatedPosts }, { missing: true } for a real 404, or null if the API is unreachable
+async function getBlogData(slug) {
   try {
     const res = await fetch(`${API_URL}/blog/${slug}`, {
       next: { revalidate: 3600 },
     });
+    if (res.status === 404) return { missing: true };
     if (!res.ok) return null;
-    const { blog } = await res.json();
-    return blog;
+    const data = await res.json();
+    if (!data.blog) return null;
+    return { blog: data.blog, relatedPosts: data.relatedPosts || [] };
   } catch {
     return null;
   }
 }
 
 export async function generateMetadata({ params }) {
-  const blog = await getBlog(params.slug);
+  const data = await getBlogData(params.slug);
+  const blog = data?.blog;
 
   if (!blog) {
     return {
@@ -102,7 +107,12 @@ function buildSchemas(blog, slug) {
 }
 
 export default async function BlogDetailPage({ params }) {
-  const blog = await getBlog(params.slug);
+  const data = await getBlogData(params.slug);
+
+  // Real "not found" from the API -> proper 404 page (no soft 404)
+  if (data?.missing) notFound();
+
+  const blog = data?.blog || null;
   const schemas = blog ? buildSchemas(blog, params.slug) : null;
 
   return (
@@ -119,7 +129,12 @@ export default async function BlogDetailPage({ params }) {
           />
         </>
       )}
-      <BlogDetailClient slug={params.slug} />
+      {/* Article is rendered on the server from this data, so search engines see the full text */}
+      <BlogDetailClient
+        slug={params.slug}
+        initialBlog={blog}
+        initialRelated={data?.relatedPosts || []}
+      />
     </>
   );
 }
