@@ -61,8 +61,8 @@ export default function CreateBlogPage() {
     try {
       const token = localStorage.getItem('adminToken');
 
-      // Upload to your backend (you'll need an upload endpoint)
-      const res = await fetch(`${API_URL}/upload`, {
+      // Upload to blog upload endpoint
+      const res = await fetch(`${API_URL}/blog/upload`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -75,7 +75,7 @@ export default function CreateBlogPage() {
       if (data.success) {
         setFormData(prev => ({ ...prev, featuredImage: data.url }));
       } else {
-        alert('Upload failed');
+        alert(data.error || 'Upload failed');
       }
     } catch (error) {
       console.error('Upload error:', error);

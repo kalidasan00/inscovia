@@ -140,6 +140,18 @@ router.get("/admin/list", adminOnly, needs("blog:read", "blog:write"), async (re
   }
 });
 
+// GET /api/blog/admin/:id - single post for editing (any status)
+router.get("/admin/:id", adminOnly, needs("blog:read", "blog:write"), async (req, res) => {
+  try {
+    const blog = await prisma.blog.findUnique({ where: { id: req.params.id } });
+    if (!blog) return res.status(404).json({ error: "Blog not found" });
+    res.json({ success: true, blog: toClient(blog) });
+  } catch (error) {
+    console.error("Admin get blog error:", error);
+    res.status(500).json({ error: "Failed to fetch blog" });
+  }
+});
+
 // ─── Public: single post ─────────────────────────────────────────────────────
 
 // GET /api/blog/:slug

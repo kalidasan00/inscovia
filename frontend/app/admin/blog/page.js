@@ -30,7 +30,7 @@ export default function AdminBlogPage() {
       setLoading(true);
       const token = localStorage.getItem('adminToken');
 
-      const res = await fetch(`${API_URL}/blog?page=1&limit=100`, {
+      const res = await fetch(`${API_URL}/blog/admin/list`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
