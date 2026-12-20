@@ -1,6 +1,8 @@
 import express from "express";
 import prisma from "../lib/prisma.js";
 import { adminOnly } from "../middleware/admin.middleware.js";
+import cloudinary from "../config/cloudinary.js";
+import { uploadSingle, handleUploadError } from "../middleware/upload.js";
 
 const router = express.Router();
 
@@ -191,6 +193,40 @@ router.post("/:id/like", async (req, res) => {
 });
 
 // ─── Admin writes ────────────────────────────────────────────────────────────
+
+// POST /api/blog/upload - featured image upload
+router.post("/upload", adminOnly, needs("blog:write"), uploadSingle, handleUploadError, async (req, res) => {
+  try {
+    if (!req.file?.buffer) return res.status(400).json({ error: "No image file provided" });
+
+    const result = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Upload timeout after 30 seconds")), 30000);
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          folder: "blog",
+          resource_type: "image",
+          transformation: [
+            { width: 1200, crop: "limit" },
+            { quality: "auto:good" },
+            { fetch_format: "auto" },
+          ],
+        },
+        (error, result) => {
+          clearTimeout(timeout);
+          if (error) reject(error);
+          else resolve(result);
+        }
+      );
+      uploadStream.end(req.file.buffer);
+    });
+
+    res.json({ success: true, url: result.secure_url });
+  } catch (error) {
+    console.error("Blog image upload error:", error);
+    if (error.message?.includes("timeout")) return res.status(408).json({ error: "Upload timeout — please try again" });
+    res.status(500).json({ error: "Image upload failed" });
+  }
+});
 
 // POST /api/blog
 router.post("/", adminOnly, needs("blog:write"), async (req, res) => {
