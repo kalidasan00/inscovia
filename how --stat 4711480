@@ -1,0 +1,10 @@
+[33m4711480[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Add blog API with Prisma and admin-protected create/edit/delete
+[33mbc00f56[m Sitemap: all centers, timeouts, real lastmod; API sends updatedAt
+[33meaac4e6[m Practice: add twitter metadata
+[33m651a7c2[m Category titles for all categories + footer Technology link fix
+[33m46ca425[m Restore sitemap.ts (was emptied by mistake, broke builds)
+[33ma04507e[m Fix: Navbar useSearchParams in Suspense so pages render on the server
+[33m0730771[m SEO + filters: titles, descriptions, categories, city trim, 404
+[33m135a075[m Fix soft 404 on missing centers, restore centers page, remove fake seed data
+[33m46d84a3[m Fix soft 404 on missing centers, restore centers page, remove fake seed data
+[33ma919466[m Fix college registration: new types, categories, ownership and Other category
