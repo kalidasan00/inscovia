@@ -21,7 +21,15 @@ import {
   getAllNotifications,
   deleteNotification,
 } from "../controllers/admin.controller.js";
-import { adminOnly } from "../middleware/admin.middleware.js";
+import {
+  adminGetCenterPhotos,
+  adminUploadLogo,
+  adminUploadCover,
+  adminUploadGallery,
+  adminDeleteGallery,
+} from "../controllers/admin-center-photos.controller.js";
+import { adminOnly, requirePermission } from "../middleware/admin.middleware.js";
+import upload, { handleUploadError } from "../middleware/upload.js";
 
 const router = express.Router();
 
@@ -46,6 +54,15 @@ router.delete("/institutes/:id", adminOnly, deleteInstitute);
 // ─── Centers ──────────────────────────────────────────────────────────────────
 router.get("/centers", adminOnly, getAllCenters);
 router.delete("/centers/:id", adminOnly, deleteCenter);
+
+// ─── Center photos (logo, cover, gallery) ─────────────────────────────────────
+// SUPER_ADMIN always passes; other admins need centers:write
+const canEditCenters = [adminOnly, requirePermission("centers:write")];
+router.get("/centers/:id/photos", ...canEditCenters, adminGetCenterPhotos);
+router.post("/centers/:id/photos/logo", ...canEditCenters, upload.single("logo"), handleUploadError, adminUploadLogo);
+router.post("/centers/:id/photos/cover", ...canEditCenters, upload.single("image"), handleUploadError, adminUploadCover);
+router.post("/centers/:id/photos/gallery", ...canEditCenters, upload.single("image"), handleUploadError, adminUploadGallery);
+router.delete("/centers/:id/photos/gallery", ...canEditCenters, adminDeleteGallery);
 
 // ─── Analytics ────────────────────────────────────────────────────────────────
 router.get("/analytics", adminOnly, getAnalytics);
